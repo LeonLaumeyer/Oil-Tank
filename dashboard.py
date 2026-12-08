@@ -1,6 +1,8 @@
 import streamlit as st
 import plotly.graph_objects as go
 from datetime import datetime
+import time
+import traceback
 import pandas as pd
 
 import advisor
@@ -93,8 +95,22 @@ with refresh_col:
         load_data.clear()
         st.rerun()
 
+data = None
 with st.spinner("Loading your data and calculating the forecast... (this takes a few seconds)"):
-    data = load_data()
+    # A failed load is not cached, so retry once in case the database was only briefly unreachable
+    for attempt in range(2):
+        try:
+            data = load_data()
+            break
+        except Exception:
+            traceback.print_exc()  # details go to the container log only, never to the page
+            if attempt == 0:
+                time.sleep(5)
+
+if data is None:
+    st.error("**The database can't be reached right now.** If the server was just restarting or updating, "
+             "wait a minute and click \"Refresh data\".")
+    st.stop()
 
 if 'error' in data:
     st.error(f"**The dashboard could not load your data.** {data['error']}")
